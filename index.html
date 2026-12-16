@@ -30,7 +30,7 @@
           <input id="author" type="text" autocomplete="off" spellcheck="false" aria-describedby="error-author">
           <p class="error" id="error-author" aria-live="polite"></p>
         </div>
-        <p class="hint" id="github-period-hint">커밋 조회 기간은 협정 세계시(UTC) 기준이에요.</p>
+        <p class="hint" id="github-period-hint">저장소의 기본 브랜치에서 조회해요. 기간은 협정 세계시(UTC) 기준이에요.</p>
 
         <div class="row">
           <div class="field">
@@ -40,8 +40,9 @@
           </div>
           <div class="field">
             <label for="until">종료일</label>
-            <input id="until" type="date" aria-describedby="github-period-hint error-until">
+            <input id="until" type="date" aria-describedby="github-period-hint error-until github-empty">
             <p class="error" id="error-until" aria-live="polite"></p>
+            <p class="hint" id="github-empty" role="status" tabindex="-1"></p>
           </div>
         </div>
 

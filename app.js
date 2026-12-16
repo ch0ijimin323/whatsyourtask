@@ -6,6 +6,7 @@ const REPO_PATTERN = /^(?:https:\/\/github\.com\/)?([A-Za-z0-9-]+)\/([A-Za-z0-9.
 const GITHUB_PAGE_LIMIT = 3;
 const GITHUB_DETAIL_LIMIT = 20;
 const PR_BODY_LIMIT = 300;
+const GITHUB_REQUEST_TIMEOUT = 15000;
 
 const EVIDENCE_LABELS = {
   commit: '근거: 커밋/PR',
@@ -79,6 +80,9 @@ function validate({ github, files }) {
   if (github.since && github.until && github.since > github.until) {
     errors.since = '시작일이 종료일보다 늦어요. 날짜를 확인해 주세요.';
   }
+  if (github.token && !/^[\x21-\x7e]+$/.test(github.token)) {
+    errors.token = 'GitHub 토큰을 올바르게 붙여 넣었는지 확인해 주세요.';
+  }
   return errors;
 }
 
@@ -91,7 +95,8 @@ function showErrors(errors) {
 }
 
 async function githubJson(url, options) {
-  const response = await fetch(url, options);
+  const signal = AbortSignal.any([options.signal, AbortSignal.timeout(GITHUB_REQUEST_TIMEOUT)]);
+  const response = await fetch(url, { ...options, signal });
   if (!response.ok) {
     const error = new Error();
     error.status = response.status;
@@ -124,6 +129,8 @@ async function fetchCommitList(endpoint, { author, since, until }, options) {
           message: redactSecrets(commit.message).text,
           files: [],
           prs: [],
+          fileStatus: 'not-requested',
+          prStatus: 'not-requested',
         });
       }
       if (!hasNext) return { commits, truncated: false };
@@ -136,7 +143,8 @@ async function fetchCommitList(endpoint, { author, since, until }, options) {
   return { commits, truncated: true };
 }
 
-async function fetchCommitDetails(endpoint, commits, options, details) {
+async function fetchCommitDetails(endpoint, commits, options) {
+  let firstError;
   // 커밋마다 파일과 PR을 함께 조회해 동시에 최대 두 요청만 보낸다.
   for (const commit of commits.slice(0, GITHUB_DETAIL_LIMIT)) {
     const url = endpoint + '/' + encodeURIComponent(commit.sha);
@@ -144,25 +152,30 @@ async function fetchCommitDetails(endpoint, commits, options, details) {
       githubJson(url, options),
       githubJson(url + '/pulls', options),
     ]);
-    if (files.status === 'fulfilled') {
+    commit.fileStatus = 'failed';
+    commit.prStatus = 'failed';
+    if (Array.isArray(files.value?.data?.files)) {
       commit.files = files.value.data.files.map(({ filename, additions, deletions }) => ({
         name: filename, additions, deletions,
       }));
+      commit.fileStatus = files.value.hasNext ? 'partial' : 'complete';
     }
-    if (prs.status === 'fulfilled') {
+    if (Array.isArray(prs.value?.data)) {
       commit.prs = prs.value.data.map(({ number, title, body }) => ({
         number,
         title: redactSecrets(title).text,
         body: redactSecrets(body || '').text.slice(0, PR_BODY_LIMIT),
       }));
+      commit.prStatus = prs.value.hasNext ? 'partial' : 'complete';
     }
-    details.push({
-      files: files.status === 'fulfilled' && { truncated: files.value.hasNext },
-      prs: prs.status === 'fulfilled' && { truncated: prs.value.hasNext },
-    });
-    const failure = [files, prs].find(({ status }) => status === 'rejected');
-    if (failure) return failure.reason;
+    for (const { reason } of [files, prs]) {
+      if (!reason) continue;
+      if (options.signal.aborted || isGithubRateLimited(reason) || reason.status === 401 ||
+          !reason.status) return reason;
+      firstError ||= reason;
+    }
   }
+  return firstError;
 }
 
 async function fetchGithub(github, signal) {
@@ -172,16 +185,20 @@ async function fetchGithub(github, signal) {
   if (github.token) headers.Authorization = 'Bearer ' + github.token;
   const options = { headers, signal, cache: 'no-store', credentials: 'omit' };
   const result = await fetchCommitList(endpoint, github, options);
-  const details = [];
-  const error = result.error || await fetchCommitDetails(endpoint, result.commits, options, details);
-  return { ...result, details, error };
+  const error = result.error || await fetchCommitDetails(endpoint, result.commits, options);
+  return { ...result, error };
+}
+
+function isGithubRateLimited({ status, headers }) {
+  return status === 429 || (status === 403 &&
+    (headers.get('x-ratelimit-remaining') === '0' || Number(headers.get('retry-after')) > 0));
 }
 
 function githubErrors(error, hasToken, hasCommits) {
   const { status, headers } = error;
-  const remaining = headers?.get('x-ratelimit-remaining');
-  const retryAfter = Number(headers?.get('retry-after'));
-  if (status === 429 || (status === 403 && (remaining === '0' || retryAfter > 0))) {
+  if (isGithubRateLimited(error)) {
+    const remaining = headers.get('x-ratelimit-remaining');
+    const retryAfter = Number(headers.get('retry-after'));
     const reset = Number(headers.get('x-ratelimit-reset')) * 1000;
     const nextTime = remaining === '0' ? reset : retryAfter > 0 ? Date.now() + retryAfter * 1000 : reset;
     const time = nextTime > 0 && Number.isFinite(new Date(nextTime).getTime())
@@ -213,6 +230,12 @@ function githubErrors(error, hasToken, hasCommits) {
   if (status === 403) {
     return { token: 'GitHub에서 접근을 허용하지 않았어요. 저장소를 읽을 수 있는 토큰을 확인해 주세요.' };
   }
+  if (error.name === 'TimeoutError') {
+    return { github: 'GitHub 응답을 기다리는 시간이 길어졌어요. 잠시 뒤 다시 시도해 주세요.' };
+  }
+  if (hasCommits) {
+    return { github: 'GitHub에서 일부 커밋 정보를 가져오지 못했어요. 잠시 뒤 다시 시도해 주세요.' };
+  }
   return {
     github: status
       ? 'GitHub에서 커밋을 가져오지 못했어요. 잠시 뒤 다시 시도해 주세요.'
@@ -220,6 +243,8 @@ function githubErrors(error, hasToken, hasCommits) {
   };
 }
 
+// 파일·PR 목록은 해당 조회 상태가 complete일 때만 전체로 해석한다.
+// commitsTruncated가 true면 가져온 커밋 목록 뒤에 더 있어요.
 // 이 단계에서는 입력과 무관한 가상의 결과를 돌려준다. 실제 분석은 이 함수를 바꿔서 붙인다.
 // 반환 모양: { summary: [문자열], items: [{ title, files, commits, what, why, evidence: 'commit'|'session'|'guess' }] }
 async function analyze(input) {
@@ -297,7 +322,13 @@ function renderResult(data) {
 
 const commitDateFormat = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeZone: 'UTC' });
 
-function renderGithub({ commits, details, truncated }) {
+function detailLabel(status, value, partialSuffix) {
+  if (status === 'not-requested') return '조회하지 않았어요.';
+  if (status === 'failed') return '조회하지 못했어요.';
+  return value + (status === 'partial' ? partialSuffix : '');
+}
+
+function renderGithub({ commits, truncated }) {
   const notes = [];
   if (truncated) notes.push(`앞의 ${commits.length}개만 가져왔어요.`);
   if (commits.length > GITHUB_DETAIL_LIMIT) {
@@ -307,28 +338,44 @@ function renderGithub({ commits, details, truncated }) {
   note.textContent = notes.join(' ');
   note.hidden = !notes.length;
 
-  const rows = commits.map((commit, index) => {
-    const detail = details[index];
+  const rows = commits.map((commit) => {
     const date = commit.date ? commitDateFormat.format(new Date(commit.date)) : '날짜 없음';
     const row = el('li');
     row.append(
       el('p', `${date} · ${commit.sha.slice(0, 7)}`, 'hint'),
       el('strong', commit.message.split(/\r?\n/, 1)[0] || '커밋 메시지 없음'),
     );
-    const fileCount = detail?.files
-      ? `${commit.files.length}개${detail.files.truncated ? ' 이상' : ''}`
-      : '조회하지 못했어요.';
-    const pulls = detail?.prs
-      ? commit.prs.map(({ number, title }) => `#${number} ${title}`).join(', ') || '없음'
-      : '조회하지 못했어요.';
+    const fileCount = detailLabel(commit.fileStatus, `${commit.files.length}개`, ' 이상');
+    const titles = commit.prs.map(({ number, title }) => `#${number} ${title}`).join(', ');
+    const pulls = detailLabel(commit.prStatus, titles || '없음', ' 외 더 있음');
     row.append(
       el('p', '변경 파일 · ' + fileCount, 'hint'),
-      el('p', '연결된 PR · ' + pulls + (detail?.prs?.truncated ? ' 외 더 있음' : ''), 'hint'),
+      el('p', '연결된 PR · ' + pulls, 'hint'),
     );
     return row;
   });
   byId('commit-list').replaceChildren(...rows);
   byId('github-commits').hidden = !commits.length;
+}
+
+async function loadGithub(github) {
+  const controller = new AbortController();
+  githubRequest = controller;
+  const button = byId('analyze-button');
+  const status = byId('github-status');
+  button.disabled = true;
+  button.textContent = '가져오는 중';
+  status.textContent = 'GitHub에서 커밋을 가져오는 중이에요.';
+  try {
+    return await fetchGithub(github, controller.signal);
+  } catch (error) {
+    return { error, commits: [], truncated: false };
+  } finally {
+    githubRequest = null;
+    button.disabled = false;
+    button.textContent = '분석하기';
+    status.textContent = '';
+  }
 }
 
 async function handleSubmit(event) {
@@ -343,6 +390,7 @@ async function handleSubmit(event) {
   byId('result').hidden = true;
   byId('github-commits').hidden = true;
   byId('commit-list').replaceChildren();
+  byId('github-empty').textContent = '';
   if (Object.keys(errors).length > 0) {
     const first = errors.github ? byId('repo') : document.querySelector('[aria-invalid="true"]');
     first?.focus();
@@ -355,41 +403,28 @@ async function handleSubmit(event) {
   const sessions = files.flatMap(({ session }) => session ? [session] : []);
   const { token, ...github } = input.github;
   let commits = [];
+  let commitsTruncated = false;
   let githubIssue = false;
   if (github.repo) {
-    const controller = new AbortController();
-    githubRequest = controller;
-    const button = byId('analyze-button');
-    const status = byId('github-status');
-    button.disabled = true;
-    button.textContent = '가져오는 중';
-    status.textContent = 'GitHub에서 커밋을 가져오는 중이에요.';
-    let fetched;
-    try {
-      fetched = await fetchGithub(input.github, controller.signal);
-    } catch (error) {
-      fetched = { error, commits: [], details: [], truncated: false };
-    } finally {
-      githubRequest = null;
-      button.disabled = false;
-      button.textContent = '분석하기';
-      status.textContent = '';
-    }
+    const fetched = await loadGithub(input.github);
     if (currentSubmission !== submission) return;
     commits = fetched.commits;
-    const notices = fetched.error
-      ? githubErrors(fetched.error, Boolean(token), commits.length > 0)
-      : commits.length ? {} : { until: '이 기간에 해당 작성자의 커밋이 없어요. 기간과 작성자를 확인해 주세요.' };
-    githubIssue = Object.keys(notices).length > 0;
-    showErrors(notices);
-    if (githubIssue) {
+    commitsTruncated = fetched.truncated;
+    githubIssue = Boolean(fetched.error) || !commits.length;
+    if (fetched.error) {
+      const notices = githubErrors(fetched.error, Boolean(token), commits.length > 0);
+      showErrors(notices);
       const field = Object.keys(notices)[0];
       (byId(field) || byId('error-github')).focus();
+    } else if (!commits.length) {
+      const empty = byId('github-empty');
+      empty.textContent = '기본 브랜치에서 이 기간에 해당 작성자의 커밋을 찾지 못했어요.';
+      empty.focus();
     }
     renderGithub(fetched);
     if (!commits.length && !sessions.length) return;
   }
-  const result = await analyze({ github, sessions, commits });
+  const result = await analyze({ github, sessions, commits, commitsTruncated });
   if (currentSubmission !== submission) return;
   renderResult(result);
   if (!githubIssue) {
