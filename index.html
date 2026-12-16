@@ -54,10 +54,11 @@
 
       <fieldset>
         <legend>AI 대화 세션 파일</legend>
-        <p class="hint" id="session-hint">Claude Code(.jsonl)와 텍스트(.txt, .md) 대화 파일을 여러 개 고를 수 있어요. 이 브라우저에서 파일을 읽고, 인식한 키와 토큰을 가려요.</p>
-        <input id="files" class="visually-hidden" type="file" multiple accept=".jsonl,.txt,.md" aria-describedby="session-hint error-files">
+        <p class="hint" id="session-hint">Claude Code(.jsonl)와 Cursor 등에서 내보낸 텍스트(.txt, .md) 대화 파일을 여러 개 고를 수 있어요. 이 브라우저에서 파일을 읽고, 인식한 키와 토큰을 가려요.</p>
+        <input id="files" class="visually-hidden" type="file" multiple accept=".jsonl,.txt,.md" aria-describedby="session-hint session-status error-files">
         <label for="files" class="file-button">파일 선택</label>
         <ul id="file-list" aria-live="polite"><li>선택한 파일이 없어요.</li></ul>
+        <p class="hint" id="session-status" role="status"></p>
         <p class="error" id="error-files" aria-live="polite"></p>
       </fieldset>
 

@@ -64,6 +64,8 @@ button:focus-visible { outline: 3px solid #2f6fed; outline-offset: 2px; }
 #file-list { margin: 8px 0 0; padding-left: 20px; font-size: 0.875rem; }
 #file-list li + li { margin-top: 10px; }
 #file-list p { margin: 2px 0; }
+#session-status { margin: 4px 0 0; }
+#session-status:empty { margin: 0; }
 .session-preview {
   margin: 4px 0 0;
   padding: 6px 10px;
