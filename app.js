@@ -366,16 +366,18 @@ function buildMaterial({ github, sessions, commits, commitsTruncated }) {
     commits: [],
     sessions: [],
   };
-  // 몫보다 큰 커밋은 건너뛰고 뒤의 작은 커밋은 담는다.
+  // 몫보다 큰 커밋은 파일·PR을 빼고 메시지만 담는다. 그래도 넘치면 건너뛰고 뒤의 커밋을 본다.
   let room = AI_COMMIT_LIMIT;
-  material.commits = allCommits.filter((commit) => {
-    const size = jsonSize(commit);
-    if (size > room) {
+  material.commits = allCommits.flatMap((commit) => {
+    let entry = commit;
+    if (jsonSize(entry) > room) {
       cut.value = true;
-      return false;
+      entry = { ...commit, files: [], fileStatus: 'partial', prs: [], prStatus: 'partial' };
     }
+    const size = jsonSize(entry);
+    if (size > room) return [];
     room -= size;
-    return true;
+    return [entry];
   });
 
   const files = sessions.map(({ fileName, turns }) => {
