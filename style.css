@@ -1,0 +1,99 @@
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  background: #f5f6f8;
+  color: #1c2330;
+  font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+  line-height: 1.6;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+main { max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; }
+h1 { margin: 0; }
+h3 { margin: 24px 0 8px; }
+h4 { margin: 0 0 8px; font-size: 1.05rem; }
+
+fieldset, .summary, .card {
+  margin: 0 0 16px;
+  padding: 16px;
+  border: 1px solid #d8dce3;
+  border-radius: 10px;
+  background: #fff;
+}
+fieldset { min-width: 0; }
+legend { padding: 0 6px; font-weight: 700; }
+
+.field { margin-bottom: 12px; }
+.row { display: flex; flex-wrap: wrap; gap: 12px; }
+.row .field { flex: 1 1 200px; }
+label { display: block; font-weight: 600; font-size: 0.9rem; }
+
+input[type="text"], input[type="password"], input[type="date"] {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #b9c0cc;
+  border-radius: 6px;
+  font: inherit;
+}
+input[aria-invalid="true"] { border-color: #c62828; }
+
+.error { margin: 4px 0 0; color: #c62828; font-size: 0.875rem; }
+.error:empty { margin: 0; }
+.hint { margin: 0 0 8px; color: #5a6475; font-size: 0.875rem; }
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.file-button {
+  display: inline-block;
+  padding: 6px 14px;
+  border: 1px solid #b9c0cc;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.visually-hidden:focus-visible + .file-button,
+button:focus-visible { outline: 3px solid #2f6fed; outline-offset: 2px; }
+.visually-hidden[aria-invalid="true"] + .file-button { border-color: #c62828; }
+#file-list { margin: 8px 0 0; padding-left: 20px; font-size: 0.875rem; }
+
+button {
+  width: 100%;
+  padding: 12px;
+  border: 0;
+  border-radius: 8px;
+  background: #2f6fed;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+#result { margin-top: 40px; }
+.summary { border-left: 6px solid #2f6fed; }
+.summary h3 { margin-top: 0; }
+.summary ul { margin: 0; padding-left: 20px; }
+
+dl { margin: 0; }
+dt { margin-top: 8px; color: #5a6475; font-size: 0.8rem; font-weight: 700; }
+dd { margin: 0; }
+
+/* 근거 세 종류: 색과 테두리 모양을 함께 달리해 색 없이도 구분된다. */
+.badge {
+  display: inline-block;
+  padding: 0 8px;
+  border: 2px solid;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.badge-commit { border-color: #1b5e20; background: #1b5e20; color: #fff; }
+.badge-session { border-color: #5e35b1; background: #efe9fb; color: #4527a0; }
+.badge-guess { border-style: dashed; border-color: #a15c00; background: #fff; color: #8a4f00; }
