@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>whatsyourtask · 내가 한 일 설명하기</title>
+  <title>whatsyourtask · 아키텍처 설명하기</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
   <script src="app.js" defer></script>
@@ -12,7 +12,7 @@
   <main>
     <header>
       <h1>whatsyourtask</h1>
-      <p>내가 한 일과 그렇게 짠 이유를 동료와 PM에게 설명해 보세요. 두 자료 중 하나만 넣어도 분석할 수 있어요.</p>
+      <p>내 코드를 왜 이런 구조로 짰는지 동료와 PM에게 설명해 보세요. 공개 저장소의 코드를 읽고 중요한 설계 결정과 그 이유를 정리해 드려요.</p>
     </header>
 
     <form id="input-form" novalidate>
@@ -26,11 +26,11 @@
         </div>
 
         <div class="field">
-          <label for="author">작성자 (GitHub 아이디)</label>
-          <input id="author" type="text" autocomplete="off" spellcheck="false" aria-describedby="error-author">
-          <p class="error" id="error-author" aria-live="polite"></p>
+          <label for="author">작성자 (GitHub 아이디, 선택)</label>
+          <input id="author" type="text" autocomplete="off" spellcheck="false" aria-describedby="author-hint">
+          <p class="hint" id="author-hint">비우면 저장소 전체의 최근 커밋을, 넣으면 그 작성자의 최근 커밋을 이유의 근거로 써요.</p>
         </div>
-        <p class="hint">공개 저장소의 기본 브랜치에서 작성자의 최근 커밋을 최대 30개 가져와요.</p>
+        <p class="hint">공개 저장소의 기본 브랜치에서 파일 구조, 핵심 파일 최대 15개, 최근 커밋 최대 30개를 가져와요.</p>
         <p class="hint" id="github-empty" role="status" tabindex="-1"></p>
 
         <p class="error" id="error-github" aria-live="polite" tabindex="-1"></p>
@@ -38,13 +38,12 @@
       </fieldset>
 
       <fieldset>
-        <legend>AI 대화 세션 파일</legend>
-        <p class="hint" id="session-hint">Claude Code(.jsonl)와 Cursor 등에서 내보낸 텍스트(.txt, .md) 대화 파일을 여러 개 고를 수 있어요. 이 브라우저에서 파일을 읽고, 인식한 키 등 민감한 문자열을 가려요.</p>
-        <input id="files" class="visually-hidden" type="file" multiple accept=".jsonl,.txt,.md" aria-describedby="session-hint session-status error-files">
+        <legend>AI 대화 세션 파일 (선택)</legend>
+        <p class="hint" id="session-hint">Claude Code(.jsonl)와 Cursor 등에서 내보낸 텍스트(.txt, .md) 대화 파일을 여러 개 고를 수 있어요. 대화에 남은 설계 이유를 근거로 써요. 이 브라우저에서 파일을 읽고, 인식한 키 등 민감한 문자열을 가려요.</p>
+        <input id="files" class="visually-hidden" type="file" multiple accept=".jsonl,.txt,.md" aria-describedby="session-hint session-status">
         <label for="files" class="file-button">파일 선택</label>
         <ul id="file-list" aria-live="polite"><li>선택한 파일이 없어요.</li></ul>
         <p class="hint" id="session-status" role="status"></p>
-        <p class="error" id="error-files" aria-live="polite"></p>
       </fieldset>
 
       <fieldset>
@@ -52,7 +51,7 @@
         <div class="field">
           <label for="api-key">Claude API 키 (선택)</label>
           <input id="api-key" type="password" autocomplete="off" spellcheck="false" aria-describedby="api-key-hint error-api-key">
-          <p class="hint" id="api-key-hint">비워 두면 가상의 예시 결과를 보여 줘요. 키를 넣으면 가져온 커밋과 가린 대화를 이 브라우저에서 바로 Anthropic API로 보내 분석해요. 키와 자료가 전송되고 API 사용 요금이 들 수 있어요. 키는 저장하지 않아요. 개인용으로 쓰고 공용 PC에서는 주의해 주세요.</p>
+          <p class="hint" id="api-key-hint">비워 두면 가상의 예시 결과를 보여 줘요. 키를 넣으면 읽은 코드, 커밋, 가린 대화를 이 브라우저에서 바로 Anthropic API로 보내 분석해요. 키와 자료가 전송되고 API 사용 요금이 들 수 있어요. 키는 저장하지 않아요. 개인용으로 쓰고 공용 PC에서는 주의해 주세요.</p>
           <p class="error" id="error-api-key" aria-live="polite" tabindex="-1"></p>
           <p class="hint" id="ai-status" role="status"></p>
         </div>
@@ -61,25 +60,31 @@
       <button id="analyze-button" type="submit">분석하기</button>
     </form>
 
-    <section id="github-commits" aria-labelledby="github-commits-title" hidden>
-      <h2 id="github-commits-title">가져온 커밋</h2>
-      <p class="hint" id="commit-note" hidden></p>
-      <ul id="commit-list"></ul>
-    </section>
-
     <section id="result" hidden aria-labelledby="result-title">
-      <h2 id="result-title">분석 결과</h2>
+      <h2 id="result-title">아키텍처 설명</h2>
       <p class="hint" id="result-note"></p>
 
       <section class="summary">
-        <h3>요약</h3>
+        <h3>한눈에 보는 구조</h3>
         <ul id="summary-list"></ul>
       </section>
 
       <section>
-        <h3>상세</h3>
+        <h3>핵심 설계 결정</h3>
         <div id="item-list"></div>
       </section>
+    </section>
+
+    <section id="read-files" aria-labelledby="read-files-title" hidden>
+      <h2 id="read-files-title">읽은 파일</h2>
+      <p class="hint" id="file-note"></p>
+      <ul id="read-file-list"></ul>
+    </section>
+
+    <section id="github-commits" aria-labelledby="github-commits-title" hidden>
+      <h2 id="github-commits-title">근거로 본 커밋</h2>
+      <p class="hint" id="commit-note" hidden></p>
+      <ul id="commit-list"></ul>
     </section>
   </main>
 </body>
