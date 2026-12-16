@@ -11,6 +11,19 @@ const EVIDENCE_LABELS = {
 };
 
 const byId = (id) => document.getElementById(id);
+let pendingSessions = Promise.resolve([]);
+let submission = 0;
+
+const TEXT_ROLE = /^(사용자|User|You|AI|Assistant|Claude)(?=[:：\s]|$)/i;
+const TEXT_TIME = /\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?/;
+const LEADING_TIME = new RegExp(
+  '^(?:\\[(' + TEXT_TIME.source + ')\\]|(' + TEXT_TIME.source + '))(?=$|\\s|\\|)[ \\t]*(?:\\|[ \\t]*)?'
+);
+const SECRETS = new RegExp([
+  /-----BEGIN ((?:[A-Z0-9]+ )*PRIVATE KEY)-----[\s\S]*?(?:-----END \1-----|$)/,
+  /\bBearer[ \t]+[A-Z0-9._~+/-]+=*/,
+  /\b(?:sk-[A-Z0-9_-]+|(?:gh[pos]_|github_pat_)[A-Z0-9_]+|AKIA[A-Z0-9]+|xox[bp]-[A-Z0-9-]+)/,
+].map((pattern) => pattern.source).join('|'), 'gi');
 
 function collectInput() {
   return {
@@ -147,6 +160,7 @@ function renderResult(data) {
 
 async function handleSubmit(event) {
   event.preventDefault();
+  const currentSubmission = ++submission;
   const input = collectInput();
   const errors = validate(input);
   showErrors(errors);
@@ -156,15 +170,193 @@ async function handleSubmit(event) {
     first?.focus();
     return;
   }
-  renderResult(await analyze(input));
+  const files = await pendingSessions;
+  if (currentSubmission !== submission) return;
+  input.sessions = files.flatMap(({ session }) => session ? [session] : []);
+  const result = await analyze(input);
+  if (currentSubmission !== submission) return;
+  renderResult(result);
   byId('result').scrollIntoView({ behavior: 'smooth' });
 }
 
-function showFileNames() {
-  const names = Array.from(byId('files').files, (file) => file.name);
-  const lines = names.length ? names : ['선택한 파일이 없어요.'];
-  byId('file-list').replaceChildren(...lines.map((line) => el('li', line)));
+function sessionTime(value, fallbackTime) {
+  const date = new Date(typeof value === 'string' ? value : NaN);
+  return Number.isFinite(date.getTime()) ? date.toISOString() : fallbackTime;
+}
+
+function parseJsonlSession(lines, fallbackTime) {
+  const turns = [];
+  let brokenCount = 0;
+  for (const line of lines) {
+    if (!line.trim()) continue;
+    let entry;
+    try {
+      entry = JSON.parse(line);
+    } catch {
+      brokenCount++;
+      continue;
+    }
+    if (entry?.type !== 'user' && entry?.type !== 'assistant') continue;
+
+    const content = entry.message?.content;
+    let text = '';
+    if (typeof content === 'string') text = content;
+    else if (Array.isArray(content)) {
+      text = content.filter((part) => part?.type === 'text' && typeof part.text === 'string')
+        .map((part) => part.text).join('\n');
+    }
+    if (text.trim()) {
+      turns.push({ role: entry.type, text: text.trim(), time: sessionTime(entry.timestamp, fallbackTime) });
+    }
+  }
+  return { turns, brokenCount };
+}
+
+function takeTextTime(line) {
+  const match = LEADING_TIME.exec(line);
+  if (!match) return { rest: line };
+  const value = match[1] || match[2];
+  const normalized = value.length === 10 ? value + 'T00:00:00' : value.replace(' ', 'T');
+  const time = sessionTime(normalized);
+  return time ? { time, rest: line.slice(match[0].length) } : { rest: line };
+}
+
+function parseTextSession(lines, fallbackTime) {
+  const turns = [];
+  let current;
+  let sectionTime;
+
+  function finishTurn() {
+    if (!current) return;
+    const { role, time, body } = current;
+    const text = body.join('\n').trim();
+    if (text) turns.push({ role, text, time });
+    current = undefined;
+  }
+
+  for (const line of lines) {
+    const before = takeTextTime(line.trim());
+    const heading = /^#{1,6}[ \t]+/.exec(before.rest);
+    const candidate = heading ? before.rest.slice(heading[0].length) : before.rest;
+    const role = TEXT_ROLE.exec(candidate);
+    const body = role ? candidate.slice(role[0].length).trimStart() : '';
+
+    if (role && (heading || /^[:：]/.test(body))) {
+      finishTurn();
+      const after = takeTextTime(body.replace(/^[:：][ \t]*/, ''));
+      current = {
+        role: /^(사용자|user|you)$/i.test(role[1]) ? 'user' : 'assistant',
+        time: before.time || after.time || sectionTime || fallbackTime,
+        body: [after.rest],
+      };
+    } else {
+      const headerTime = heading ? takeTextTime(candidate) : before;
+      if (headerTime.time && !headerTime.rest && (!current || heading)) {
+        finishTurn();
+        sectionTime = headerTime.time;
+      } else if (current) {
+        current.body.push(line);
+      }
+    }
+  }
+  finishTurn();
+  return { turns, brokenCount: 0 };
+}
+
+function redactSecrets(text) {
+  let count = 0;
+  const redactedText = text.replace(SECRETS, () => {
+    count++;
+    return '[가림]';
+  });
+  return { text: redactedText, count };
+}
+
+async function readSessionFile(file) {
+  const { text: fileName, count: nameRedactions } = redactSecrets(file.name);
+  const extension = /\.(jsonl|txt|md)$/i.exec(file.name)?.[1].toLowerCase();
+  if (!extension) {
+    return { fileName, error: '이 파일 형식은 읽을 수 없어요. .jsonl, .txt, .md 파일을 골라 주세요.' };
+  }
+
+  let source;
+  try {
+    source = await file.text();
+  } catch {
+    return { fileName, error: '파일을 읽지 못했어요. 파일을 다시 골라 주세요.' };
+  }
+  const lines = source.replace(/^\uFEFF/, '').split(/\r\n?|\n/);
+  const fallbackTime = new Date(file.lastModified).toISOString();
+  const parse = extension === 'jsonl' ? parseJsonlSession : parseTextSession;
+  const { turns, brokenCount } = parse(lines, fallbackTime);
+  if (!turns.length) {
+    return {
+      fileName,
+      brokenCount,
+      error: extension === 'jsonl'
+        ? '대화 발화를 찾지 못했어요. Claude Code에서 내보낸 대화 파일인지 확인해 주세요.'
+        : '대화 발화를 찾지 못했어요. 발화의 첫 줄을 사용자: 또는 AI:로 시작해 주세요.',
+    };
+  }
+  let redactedCount = nameRedactions;
+  for (const turn of turns) {
+    const { text, count } = redactSecrets(turn.text);
+    turn.text = text;
+    redactedCount += count;
+  }
+  return { fileName, brokenCount, session: { fileName, turns, redactedCount } };
+}
+
+const dateFormat = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'medium' });
+
+function renderSessionFile({ fileName, brokenCount, session, error }) {
+  const item = el('li');
+  item.append(el('strong', fileName));
+  if (brokenCount) {
+    item.append(el('p', '깨진 줄 ' + brokenCount + '개를 건너뛰었어요.', 'hint'));
+  }
+  if (error) {
+    item.append(el('p', error, 'error'));
+    return item;
+  }
+
+  const { turns, redactedCount } = session;
+  let userCount = 0;
+  let firstTime = turns[0].time;
+  let lastTime = firstTime;
+  for (const { role, time } of turns) {
+    if (role === 'user') userCount++;
+    if (time < firstTime) firstTime = time;
+    if (time > lastTime) lastTime = time;
+  }
+  item.append(
+    el('p', '사용자 발화 ' + userCount + '개 · AI 발화 ' + (turns.length - userCount) + '개 · 가린 항목 ' + redactedCount + '개'),
+    el('p', '대화 기간 ' + dateFormat.format(new Date(firstTime)) + ' ~ ' + dateFormat.format(new Date(lastTime))),
+  );
+
+  const firstTurn = turns[0];
+  const roleLabel = firstTurn.role === 'user' ? '사용자' : 'AI';
+  const snippet = firstTurn.text.split('\n', 3).join('\n').slice(0, 280);
+  const suffix = snippet.length < firstTurn.text.length ? '…' : '';
+  item.append(
+    el('p', '첫 발화 미리보기 · ' + roleLabel, 'hint'),
+    el('blockquote', snippet + suffix, 'session-preview'),
+  );
+  return item;
+}
+
+async function showSessions() {
+  ++submission;
+  const files = Array.from(byId('files').files);
+  const fileList = byId('file-list');
+  const reading = Promise.all(files.map(readSessionFile));
+  pendingSessions = reading;
+  fileList.replaceChildren(el('li', files.length ? '대화 파일을 읽고 있어요.' : '선택한 파일이 없어요.'));
+  if (!files.length) return;
+
+  const results = await reading;
+  if (pendingSessions === reading) fileList.replaceChildren(...results.map(renderSessionFile));
 }
 
 byId('input-form').addEventListener('submit', handleSubmit);
-byId('files').addEventListener('change', showFileNames);
+byId('files').addEventListener('change', showSessions);
