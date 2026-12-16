@@ -67,6 +67,17 @@
         <p class="error" id="error-files" aria-live="polite"></p>
       </fieldset>
 
+      <fieldset>
+        <legend>AI 분석</legend>
+        <div class="field">
+          <label for="api-key">Claude API 키 (선택)</label>
+          <input id="api-key" type="password" autocomplete="off" spellcheck="false" aria-describedby="api-key-hint error-api-key">
+          <p class="hint" id="api-key-hint">비워 두면 가상의 예시 결과를 보여 줘요. 키를 넣으면 가져온 커밋과 가린 대화를 이 브라우저에서 바로 Anthropic API로 보내 분석해요. 키와 자료가 전송되고 API 사용 요금이 들 수 있어요. 키는 저장하지 않아요. 개인용으로 쓰고 공용 PC에서는 주의해 주세요.</p>
+          <p class="error" id="error-api-key" aria-live="polite" tabindex="-1"></p>
+          <p class="hint" id="ai-status" role="status"></p>
+        </div>
+      </fieldset>
+
       <button id="analyze-button" type="submit">분석하기</button>
     </form>
 
@@ -78,7 +89,7 @@
 
     <section id="result" hidden aria-labelledby="result-title">
       <h2 id="result-title">분석 결과</h2>
-      <p class="hint">지금은 화면을 확인하기 위한 가상의 예시 결과예요.</p>
+      <p class="hint" id="result-note"></p>
 
       <section class="summary">
         <h3>요약</h3>
