@@ -363,34 +363,46 @@ function buildMaterial({ github, sessions, commits, commitsTruncated }) {
     since: github.since,
     until: github.until,
     commitsTruncated,
-    commits: takeWithin(allCommits, AI_COMMIT_LIMIT),
+    commits: [],
     sessions: [],
   };
-  if (material.commits.length < allCommits.length) cut.value = true;
+  // 몫보다 큰 커밋은 건너뛰고 뒤의 작은 커밋은 담는다.
+  let room = AI_COMMIT_LIMIT;
+  material.commits = allCommits.filter((commit) => {
+    const size = jsonSize(commit);
+    if (size > room) {
+      cut.value = true;
+      return false;
+    }
+    room -= size;
+    return true;
+  });
 
   const files = sessions.map(({ fileName, turns }) => {
     const entry = { fileName: clean(fileName, 200), turns: [] };
     const all = turns.map(({ role, text }) => ({ role, text: clean(text, AI_TURN_LIMIT) }));
-    return { entry, all, size: all.reduce((sum, turn) => sum + jsonSize(turn), 0) };
+    const header = jsonSize(entry);
+    return { entry, all, header, size: header + all.reduce((sum, turn) => sum + jsonSize(turn), 0) };
   });
-  material.sessions = files.map(({ entry }) => entry);
   let budget = AI_INPUT_LIMIT - jsonSize(material);
   // 작은 파일부터 몫을 나눠, 남은 몫은 큰 파일이 쓴다. 넘치는 파일은 앞부분과 최근 발화를 남긴다.
+  // 파일 이름 몫은 발화를 담는 파일만 쓴다.
   [...files].sort((a, b) => a.size - b.size).forEach((file, index) => {
     const share = Math.floor(budget / (files.length - index));
     if (file.size <= share) {
       file.entry.turns = file.all;
     } else {
       cut.value = true;
-      const head = takeWithin(file.all, share * 0.4);
+      const room = share - file.header;
+      const head = takeWithin(file.all, room * 0.4);
       const used = head.reduce((sum, turn) => sum + jsonSize(turn), 0);
-      const tail = takeWithin(file.all.slice(head.length).reverse(), share - used).reverse();
+      const tail = takeWithin(file.all.slice(head.length).reverse(), room - used).reverse();
       file.entry.turns = [...head, ...tail];
     }
-    budget -= file.entry.turns.reduce((sum, turn) => sum + jsonSize(turn), 0);
+    if (!file.entry.turns.length) return;
+    budget -= file.header + file.entry.turns.reduce((sum, turn) => sum + jsonSize(turn), 0);
   });
-  // 파일이 아주 많으면 머리말만으로도 넘칠 수 있어, 발화가 없는 파일은 뺀다.
-  material.sessions = material.sessions.filter(({ turns }) => turns.length);
+  material.sessions = files.map(({ entry }) => entry).filter(({ turns }) => turns.length);
   return { material, partial: cut.value };
 }
 
@@ -418,9 +430,9 @@ function parseAnalysis(text, { commits, sessions }) {
   const isText = (value) => typeof value === 'string' && value.trim() !== '';
   const list = (value) => (Array.isArray(value) ? value.filter(isText) : []);
   const summary = list(data.summary).slice(0, 5);
-  if (!summary.length || !Array.isArray(data.items) || !data.items.length) throw new Error('shape');
+  if (summary.length < 3 || !Array.isArray(data.items) || !data.items.length) throw new Error('shape');
   // 보내지 않은 자료를 근거로 표시할 수는 없다.
-  const allowed = ['guess', commits.length && 'commit', sessions.length && 'session'];
+  const allowed = ['guess', commits.length && 'commit', sessions.length && 'session'].filter(Boolean);
   const items = data.items.map((item) => {
     if (![item?.title, item?.what, item?.why].every(isText)) throw new Error('shape');
     return {
@@ -463,6 +475,7 @@ async function requestAnalysis(input, apiKey, signal) {
       signal: AbortSignal.any([signal, timeout]),
       cache: 'no-store',
       credentials: 'omit',
+      redirect: 'error', // 키와 자료는 Anthropic 주소로만 보낸다.
     });
     body = await response.text();
   } catch {
@@ -641,6 +654,11 @@ async function handleSubmit(event) {
     }
     renderGithub(fetched);
     if (!commits.length && !sessions.length) return;
+  }
+  // GitHub를 기다리는 사이 키를 지우거나 바꿨다면 이전 키로 보내지 않는다.
+  if (byId('api-key').value.trim() !== apiKey) {
+    byId('error-api-key').textContent = 'API 키가 바뀌었어요. 분석하기를 다시 눌러 주세요.';
+    return;
   }
   let result;
   try {
