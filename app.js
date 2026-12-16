@@ -194,6 +194,7 @@ function sessionTime(value) {
 function parseJsonlSession(lines) {
   const turns = [];
   const automaticCommand = /^<(?:command-(?:name|message|args)|local-command-(?:stdout|stderr|caveat))>/;
+  const interruption = /^\[Request interrupted by user(?: for tool use)?\]$/;
   let brokenCount = 0;
   for (const line of lines) {
     if (!line.trim()) continue;
@@ -216,7 +217,7 @@ function parseJsonlSession(lines) {
     }
     text = text.trim();
     if (!text) continue;
-    if (entry.type === 'user' && automaticCommand.test(text)) continue;
+    if (entry.type === 'user' && (automaticCommand.test(text) || interruption.test(text))) continue;
     turns.push({ role: entry.type, text, time: sessionTime(entry.timestamp) });
   }
   return { turns, brokenCount };
@@ -244,7 +245,7 @@ function textTurnStart(line, isHeading, sectionTime) {
   }
   const hasColon = /^[:：]/.test(body);
   const after = takeTextTime(body.replace(/^[:：][ \t]*/, ''));
-  if (!hasColon && !bold && !(isHeading && (!body || after.time))) return;
+  if (!hasColon && !((bold || isHeading) && (!body || after.time))) return;
   return {
     role: /^(사용자|user|you)$/i.test(label[1]) ? 'user' : 'assistant',
     time: after.time || sectionTime,
@@ -252,8 +253,24 @@ function textTurnStart(line, isHeading, sectionTime) {
   };
 }
 
+function closedFenceStarts(lines) {
+  const starts = new Set();
+  const closingWidths = new Map();
+  // 닫힘 표시가 있는 울타리만 발화 분리를 멈춘다.
+  for (let index = lines.length - 1; index >= 0; index--) {
+    const marker = CODE_FENCE.exec(lines[index]);
+    if (!marker) continue;
+    const [, fence, suffix] = marker;
+    const width = closingWidths.get(fence[0]) || 0;
+    if (width >= fence.length) starts.add(index);
+    if (!suffix.trim() && fence.length > width) closingWidths.set(fence[0], fence.length);
+  }
+  return starts;
+}
+
 function parseTextSession(lines) {
   const turns = [];
+  const fenceStarts = closedFenceStarts(lines);
   let current;
   let sectionTime;
   let fence;
@@ -266,9 +283,9 @@ function parseTextSession(lines) {
     current = undefined;
   }
 
-  for (const line of lines) {
-    const marker = CODE_FENCE.exec(line);
-    if (fence || marker) {
+  for (const [index, line] of lines.entries()) {
+    if (fence || fenceStarts.has(index)) {
+      const marker = CODE_FENCE.exec(line);
       if (!fence) fence = marker[1];
       else if (marker && marker[1][0] === fence[0] &&
         marker[1].length >= fence.length && !marker[2].trim()) fence = undefined;
