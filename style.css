@@ -85,7 +85,6 @@ input[aria-invalid="true"] { border-color: var(--red); }
 .hint { margin: 8px 0 0; color: var(--text-sub); font-size: 14px; }
 .error:empty, .hint:empty { margin: 0; }
 legend + .hint { margin: 0 0 12px; }
-#github-period-hint { margin: -8px 0 20px; }
 
 .visually-hidden {
   position: absolute;
@@ -111,7 +110,6 @@ legend + .hint { margin: 0 0 12px; }
 .file-button:active { background: #c9e2ff; }
 .visually-hidden:focus-visible + .file-button,
 button:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
-.visually-hidden[aria-invalid="true"] + .file-button { border-color: var(--red); }
 
 #file-list { margin: 12px 0 0; padding: 0; list-style: none; color: var(--text-sub); font-size: 15px; }
 #file-list li + li { margin-top: 12px; }
@@ -162,16 +160,17 @@ button:disabled::before {
 }
 
 /* 결과: 회색 면 위의 흰 카드 */
-#result, #github-commits {
+#result, #read-files, #github-commits {
   margin-top: 32px;
   padding: 24px 16px;
   border-radius: 24px;
   background: var(--surface);
 }
 #result > h2, #result-note, #result h3,
+#read-files > h2, #file-note,
 #github-commits > h2, #commit-note { padding: 0 8px; }
 
-.summary, .card, #commit-list li {
+.summary, .card, #read-file-list, #commit-list li {
   border-radius: 20px;
   background: var(--white);
   box-shadow: var(--shadow);
@@ -198,6 +197,9 @@ dl { margin: 0; }
 dt { margin-top: 18px; color: var(--text-sub); font-size: 13px; font-weight: 600; }
 dd { margin: 2px 0 0; }
 
+#read-file-list { margin: 16px 0 0; padding: 16px 20px; list-style: none; font-size: 14px; color: var(--text-mid); }
+#read-file-list li + li { margin-top: 6px; }
+
 #commit-list { margin: 16px 0 0; padding: 0; list-style: none; }
 #commit-list li { padding: 20px; }
 #commit-list li + li { margin-top: 12px; }
@@ -222,7 +224,7 @@ dd { margin: 2px 0 0; }
 @media (max-width: 400px) {
   main { padding: 32px 16px 64px; }
   h1 { font-size: 28px; }
-  #result, #github-commits { margin-left: -4px; margin-right: -4px; padding: 20px 12px; }
+  #result, #read-files, #github-commits { margin-left: -4px; margin-right: -4px; padding: 20px 12px; }
   .summary, .card { padding: 20px 16px; }
   #commit-list li { padding: 16px; }
 }
