@@ -12,7 +12,7 @@
   <main>
     <header>
       <h1>whatsyourtask</h1>
-      <p>이번 기간에 한 일과 그렇게 짠 이유를 동료와 PM에게 설명해 보세요. 두 자료 중 하나만 넣어도 분석할 수 있어요.</p>
+      <p>내가 한 일과 그렇게 짠 이유를 동료와 PM에게 설명해 보세요. 두 자료 중 하나만 넣어도 분석할 수 있어요.</p>
     </header>
 
     <form id="input-form" novalidate>
@@ -30,28 +30,8 @@
           <input id="author" type="text" autocomplete="off" spellcheck="false" aria-describedby="error-author">
           <p class="error" id="error-author" aria-live="polite"></p>
         </div>
-        <p class="hint" id="github-period-hint">저장소의 기본 브랜치에서 조회해요. 기간은 협정 세계시(UTC) 기준이에요.</p>
-
-        <div class="row">
-          <div class="field">
-            <label for="since">시작일</label>
-            <input id="since" type="date" aria-describedby="github-period-hint error-since">
-            <p class="error" id="error-since" aria-live="polite"></p>
-          </div>
-          <div class="field">
-            <label for="until">종료일</label>
-            <input id="until" type="date" aria-describedby="github-period-hint error-until github-empty">
-            <p class="error" id="error-until" aria-live="polite"></p>
-            <p class="hint" id="github-empty" role="status" tabindex="-1"></p>
-          </div>
-        </div>
-
-        <div class="field">
-          <label for="token">토큰 (선택)</label>
-          <input id="token" type="password" autocomplete="off" aria-describedby="token-hint error-token">
-          <p class="hint" id="token-hint">비공개 저장소를 읽거나 호출 한도를 늘릴 때 쓸 수 있어요.</p>
-          <p class="error" id="error-token" aria-live="polite"></p>
-        </div>
+        <p class="hint">공개 저장소의 기본 브랜치에서 작성자의 최근 커밋을 최대 30개 가져와요.</p>
+        <p class="hint" id="github-empty" role="status" tabindex="-1"></p>
 
         <p class="error" id="error-github" aria-live="polite" tabindex="-1"></p>
         <p class="hint" id="github-status" role="status"></p>
@@ -59,7 +39,7 @@
 
       <fieldset>
         <legend>AI 대화 세션 파일</legend>
-        <p class="hint" id="session-hint">Claude Code(.jsonl)와 Cursor 등에서 내보낸 텍스트(.txt, .md) 대화 파일을 여러 개 고를 수 있어요. 이 브라우저에서 파일을 읽고, 인식한 키와 토큰을 가려요.</p>
+        <p class="hint" id="session-hint">Claude Code(.jsonl)와 Cursor 등에서 내보낸 텍스트(.txt, .md) 대화 파일을 여러 개 고를 수 있어요. 이 브라우저에서 파일을 읽고, 인식한 키 등 민감한 문자열을 가려요.</p>
         <input id="files" class="visually-hidden" type="file" multiple accept=".jsonl,.txt,.md" aria-describedby="session-hint session-status error-files">
         <label for="files" class="file-button">파일 선택</label>
         <ul id="file-list" aria-live="polite"><li>선택한 파일이 없어요.</li></ul>
