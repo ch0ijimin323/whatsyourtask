@@ -30,26 +30,30 @@
           <input id="author" type="text" autocomplete="off" spellcheck="false" aria-describedby="error-author">
           <p class="error" id="error-author" aria-live="polite"></p>
         </div>
+        <p class="hint" id="github-period-hint">커밋 조회 기간은 협정 세계시(UTC) 기준이에요.</p>
 
         <div class="row">
           <div class="field">
             <label for="since">시작일</label>
-            <input id="since" type="date" aria-describedby="error-since">
+            <input id="since" type="date" aria-describedby="github-period-hint error-since">
             <p class="error" id="error-since" aria-live="polite"></p>
           </div>
           <div class="field">
             <label for="until">종료일</label>
-            <input id="until" type="date" aria-describedby="error-until">
+            <input id="until" type="date" aria-describedby="github-period-hint error-until">
             <p class="error" id="error-until" aria-live="polite"></p>
           </div>
         </div>
 
         <div class="field">
-          <label for="token">토큰 (선택, 비공개 저장소일 때만)</label>
-          <input id="token" type="password" autocomplete="off">
+          <label for="token">토큰 (선택)</label>
+          <input id="token" type="password" autocomplete="off" aria-describedby="token-hint error-token">
+          <p class="hint" id="token-hint">비공개 저장소를 읽거나 호출 한도를 늘릴 때 쓸 수 있어요.</p>
+          <p class="error" id="error-token" aria-live="polite"></p>
         </div>
 
-        <p class="error" id="error-github" aria-live="polite"></p>
+        <p class="error" id="error-github" aria-live="polite" tabindex="-1"></p>
+        <p class="hint" id="github-status" role="status"></p>
       </fieldset>
 
       <fieldset>
@@ -62,8 +66,14 @@
         <p class="error" id="error-files" aria-live="polite"></p>
       </fieldset>
 
-      <button type="submit">분석하기</button>
+      <button id="analyze-button" type="submit">분석하기</button>
     </form>
+
+    <section id="github-commits" aria-labelledby="github-commits-title" hidden>
+      <h2 id="github-commits-title">가져온 커밋</h2>
+      <p class="hint" id="commit-note" hidden></p>
+      <ul id="commit-list"></ul>
+    </section>
 
     <section id="result" hidden aria-labelledby="result-title">
       <h2 id="result-title">분석 결과</h2>

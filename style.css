@@ -65,7 +65,7 @@ button:focus-visible { outline: 3px solid #2f6fed; outline-offset: 2px; }
 #file-list li + li { margin-top: 10px; }
 #file-list p { margin: 2px 0; }
 #session-status { margin: 4px 0 0; }
-#session-status:empty { margin: 0; }
+#session-status:empty, #github-status:empty { margin: 0; }
 .session-preview {
   margin: 4px 0 0;
   padding: 6px 10px;
@@ -86,7 +86,13 @@ button {
   cursor: pointer;
 }
 
-#result { margin-top: 40px; }
+button:disabled { opacity: 0.7; cursor: wait; }
+
+#result, #github-commits { margin-top: 40px; }
+#token-hint { margin: 4px 0 0; }
+#commit-list { margin: 0; padding-left: 20px; }
+#commit-list li + li { margin-top: 12px; }
+#commit-list p { margin: 0; }
 .summary { border-left: 6px solid #2f6fed; }
 .summary h3 { margin-top: 0; }
 .summary ul { margin: 0; padding-left: 20px; }
