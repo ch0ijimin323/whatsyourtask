@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>whatsyourtask · 내가 한 일 설명하기</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>whatsyourtask</h1>
+      <p>이번 기간에 한 일과 그렇게 짠 이유를 동료와 PM에게 설명해 보세요. 두 자료 중 하나만 넣어도 분석할 수 있어요.</p>
+    </header>
+
+    <form id="input-form" novalidate>
+      <fieldset aria-describedby="error-github">
+        <legend>GitHub 저장소</legend>
+
+        <div class="field">
+          <label for="repo">저장소 주소</label>
+          <input id="repo" type="text" placeholder="GitHub 주소 또는 소유자/저장소" autocomplete="off" spellcheck="false" aria-describedby="error-repo">
+          <p class="error" id="error-repo" aria-live="polite"></p>
+        </div>
+
+        <div class="field">
+          <label for="author">작성자 (GitHub 아이디)</label>
+          <input id="author" type="text" autocomplete="off" spellcheck="false" aria-describedby="error-author">
+          <p class="error" id="error-author" aria-live="polite"></p>
+        </div>
+
+        <div class="row">
+          <div class="field">
+            <label for="since">시작일</label>
+            <input id="since" type="date" aria-describedby="error-since">
+            <p class="error" id="error-since" aria-live="polite"></p>
+          </div>
+          <div class="field">
+            <label for="until">종료일</label>
+            <input id="until" type="date" aria-describedby="error-until">
+            <p class="error" id="error-until" aria-live="polite"></p>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="token">토큰 (선택, 비공개 저장소일 때만)</label>
+          <input id="token" type="password" autocomplete="off">
+        </div>
+
+        <p class="error" id="error-github" aria-live="polite"></p>
+      </fieldset>
+
+      <fieldset>
+        <legend>AI 대화 세션 파일</legend>
+        <p class="hint">Claude Code(.jsonl)나 Cursor 등에서 내보낸 대화 파일을 여러 개 고를 수 있어요.</p>
+        <input id="files" class="visually-hidden" type="file" multiple accept=".jsonl,.json,.md,.txt" aria-describedby="error-files">
+        <label for="files" class="file-button">파일 선택</label>
+        <ul id="file-list"><li>선택한 파일이 없어요.</li></ul>
+        <p class="error" id="error-files" aria-live="polite"></p>
+      </fieldset>
+
+      <button type="submit">분석하기</button>
+    </form>
+
+    <section id="result" hidden aria-labelledby="result-title">
+      <h2 id="result-title">분석 결과</h2>
+      <p class="hint">지금은 화면을 확인하기 위한 가상의 예시 결과예요. 넣은 자료는 아직 읽지 않아요.</p>
+
+      <section class="summary">
+        <h3>요약</h3>
+        <ul id="summary-list"></ul>
+      </section>
+
+      <section>
+        <h3>상세</h3>
+        <div id="item-list"></div>
+      </section>
+    </section>
+  </main>
+</body>
+</html>
